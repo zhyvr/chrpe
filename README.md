@@ -5,6 +5,8 @@
 Speech to text in 75 languages, right in the browser. Record your voice, or drop in an audio or video file: the recognition
 runs on your own device, so no audio ever leaves it.
 
+*Chrpe* (چرپە) is Kurdish for "whisper".
+
 **[chrpe.com](https://chrpe.com)**
 
 - The words appear while you speak. Click one to hear it again.
