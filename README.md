@@ -28,8 +28,9 @@ Then open http://localhost:3000. For another port: `node server.js 8080`.
 
 ### On a host for static files
 
-Hosts such as Cloudflare Pages work, too: upload the folder as it is. The host has to send the headers in `_headers`, and
-`index.html` for addresses like `/ckb`. Cloudflare Pages does both by itself.
+Hosts such as Cloudflare work, too: upload the folder as it is. The host has to send the headers in `_headers`, and
+`index.html` for the addresses in `_redirects`, such as `/ckb`. Cloudflare reads both files by itself. Turn on its "Always Use
+HTTPS": browsers don't allow the microphone without HTTPS.
 
 ### Under your own address
 
@@ -41,9 +42,9 @@ yours (in `index.html`): your visitors are entitled to the source under the GPL.
 All texts are in `languages.json`, under `pages`. Found a mistake in your language? Correct it there and open a pull request:
 the translations have not been proofread by native speakers yet. What is in {braces} gets filled in and has to stay.
 
-To add a language, copy the block of another one and add its address to `index.html` (a line with `hreflang`) and to
-`sitemap.xml`. If it's written from right to left, add it to the list in `js/first.js`, too. The English texts are also in
-`index.html`, so that they show at once.
+To add a language, copy the block of another one and add its address to `index.html` (a line with `hreflang`),
+`sitemap.xml` and `_redirects`. If it's written from right to left, add it to the list in `js/first.js`, too. The English
+texts are also in `index.html`, so that they show at once.
 
 ## How it works
 
@@ -54,13 +55,14 @@ To add a language, copy the block of another one and add its address to `index.h
 - The fonts come from Google Fonts. The page talks to no other sites, and neither of the two gets any audio.
 - What you pick is remembered in your browser only.
 
-| | |
+| Files | What they are |
 | --- | --- |
 | `index.html`, `css/`, `js/` | the page; `js/main.js` ties it together |
 | `languages.json` | the models, the languages and all texts |
 | `workers/` | recognition, language detection and microphone, off the main thread |
 | `engine/`, `models/` | TinyASR's WebAssembly builds, and the small models that every visit needs |
-| `server.js`, `_headers` | the web server, and the headers it sends |
+| `server.js` | the web server |
+| `_headers`, `_redirects` | the headers to send, and the addresses of the languages for Cloudflare |
 
 ## License and credits
 
