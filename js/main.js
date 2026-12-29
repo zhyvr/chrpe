@@ -433,3 +433,5 @@ engine.ready.then(async threads => {
   panel.setMode('failed');
   setStatus(() => `${t('error')}: ${err.message}`);
 });
+
+navigator.serviceWorker?.register('/sw.js').catch(err => console.warn('offline use:', err)); // so that it opens without internet

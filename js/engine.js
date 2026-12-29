@@ -3,10 +3,11 @@
 const SPEECH_MODELS = 'https://huggingface.co/TelegramMessenger/TinyASR/resolve/fd84d0d9d53869464859e521b7e783ddae89f056/models';
 const VERSION = '39021c5'; // TinyASR's, in the addresses of its files here: browsers keep them for good
 
-// Models downloaded before. Hugging Face doesn't let browsers keep them by themselves. (Not there over plain HTTP.)
+// What was downloaded before: the speech models, which Hugging Face doesn't let browsers keep by themselves, and this site's
+// engine and small models, so that they are there without internet. (Not there over plain HTTP.)
 const store = globalThis.caches?.open('speech-models').catch(() => null);
 store?.then(async cache => {
-  for (const { url } of await cache?.keys() ?? []) if (!url.startsWith(SPEECH_MODELS)) cache.delete(url); // of another version
+  for (const { url } of await cache?.keys() ?? []) if (!url.startsWith(SPEECH_MODELS) && !url.endsWith(`?v=${VERSION}`)) cache.delete(url); // of another version
 });
 const urlOf = model => `${SPEECH_MODELS}/${model.file}.gz`;
 
@@ -14,8 +15,13 @@ const urlOf = model => `${SPEECH_MODELS}/${model.file}.gz`;
 const THREADS = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
 async function get(url) {
-  const res = await fetch(`${url}?v=${VERSION}`);
-  if (res.ok) return res;
+  const address = `${url}?v=${VERSION}`, cache = await store, kept = await cache?.match(address, { ignoreVary: true });
+  if (kept) return kept;
+  const res = await fetch(address);
+  if (res.ok) {
+    cache?.put(address, res.clone()).catch(() => {}); // without room for it, the page needs internet
+    return res;
+  }
   const plain = res.headers.get('content-type')?.startsWith('text/plain');
   throw new Error(plain ? await res.text() : `${url}: ${res.status} ${res.statusText}`);
 }

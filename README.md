@@ -13,7 +13,8 @@ runs on your own device, so no audio ever leaves it.
 - Takes MP3, WAV, M4A, MP4, WebM and any other audio or video that your browser can play.
 - Recognizes the language by itself, or you pick it, down to scripts and dialects.
 - The page itself comes in 78 languages.
-- Works without internet once a language has loaded.
+- Opens and works without internet once a language has loaded.
+- On a phone it can be added to the home screen, and then opens like an app.
 - No account, and nothing to install or build.
 
 ## Run it
@@ -60,6 +61,8 @@ texts are also in `index.html`, so that they show at once.
 | Files | What they are |
 | --- | --- |
 | `index.html`, `css/`, `js/` | the page; `js/main.js` ties it together |
+| `manifest.webmanifest`, `icons/` | the name and icon on a phone's home screen |
+| `sw.js` | keeps the page's files for use without internet; a new file in `js/` or `workers/` has to be added to its list |
 | `languages.json` | the models, the languages and all texts |
 | `workers/` | recognition, language detection and microphone, off the main thread |
 | `engine/`, `models/` | TinyASR's WebAssembly builds, and the small models that every visit needs |

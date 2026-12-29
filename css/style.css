@@ -129,6 +129,7 @@ h1 { font-size: 32px; line-height: 40px; letter-spacing: calc(var(--tight) * -.0
 .toolbar .button { height: 40px; padding: 0 14px; }
 #record { min-width: 128px; }
 #file-button { margin-inline-start: auto; }
+.how { flex: 1 0 100%; padding: 4px 12px; color: var(--dim); }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
 #record .time { display: none; font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; }
 [data-mode=recording] #record { background: var(--live); color: #fff; }
@@ -262,8 +263,9 @@ body:not([data-mode=idle], [data-mode=loading]) #status { color: var(--text); }
   .display > .button span { display: none; }
   .toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .toolbar .button { height: auto; min-height: 40px; padding-block: 4px; white-space: normal; }
-  #record, .picker, #save { grid-column: 1 / -1; }
+  #record, .picker, #save, #install, .how { grid-column: 1 / -1; }
   .picker { max-width: none; }
+  .how { padding-inline: 4px; }
   #record.button { min-height: 48px; }
   #file-button { margin: 0; }
   .status { flex-wrap: wrap; padding-inline: 16px; }

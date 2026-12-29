@@ -1,6 +1,7 @@
 // Runs before the first paint: the theme chosen here earlier, if any. Without one the page follows the system.
 {
   const root = document.documentElement, system = matchMedia('(prefers-color-scheme: light)');
+  const bar = document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'theme-color' })); // of a phone
   let saved = null;
   try { saved = localStorage.getItem('theme'); } catch { /* storage is off */ }
   root.dataset.theme = ['light', 'dark'].includes(saved) ? saved : '';
@@ -8,6 +9,7 @@
 
   function show() {
     document.querySelector('#theme use').setAttribute('href', isLight() ? '#i-moon' : '#i-sun');
+    bar.content = getComputedStyle(root).backgroundColor;
     root.dispatchEvent(new Event('themechange')); // canvases have to repaint
   }
 

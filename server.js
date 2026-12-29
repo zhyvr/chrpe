@@ -14,16 +14,16 @@ const HOST = process.env.HOST ?? '127.0.0.1';
 
 // The website. Nothing else in this folder is ever sent: not this file, not .git, nor anything that is put here later.
 const SITE = [
-  'index.html', 'languages.json', 'favicon.svg', 'og.png', 'robots.txt', 'sitemap.xml',
-  'css', 'engine', 'js', 'models', 'workers',
+  'index.html', 'languages.json', 'favicon.svg', 'manifest.webmanifest', 'og.png', 'robots.txt', 'sitemap.xml', 'sw.js',
+  'css', 'engine', 'icons', 'js', 'models', 'workers',
 ];
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8',
   '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.png': 'image/png', '.woff2': 'font/woff2', '.gz': 'application/gzip',
 };
-const COMPRESS = ['.html', '.css', '.js', '.json', '.txt', '.xml', '.svg', '.wasm']; // the others already are
+const COMPRESS = ['.html', '.css', '.js', '.json', '.webmanifest', '.txt', '.xml', '.svg', '.wasm']; // the others already are
 
 // The headers are in the file _headers: an address ("/engine/*"), and under it its headers.
 const rules = [];
