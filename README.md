@@ -1,0 +1,73 @@
+<p align="center"><a href="https://chrpe.com"><img src="og.png" alt="Chrpe" width="720"></a></p>
+
+# Chrpe
+
+Speech to text in 75 languages, right in the browser. Record your voice, or drop in an audio or video file: the recognition
+runs on your own device, so no audio ever leaves it.
+
+**[chrpe.com](https://chrpe.com)**
+
+- The words appear while you speak. Click one to hear it again.
+- Takes MP3, WAV, M4A, MP4, WebM and any other audio or video that your browser can play.
+- Recognizes the language by itself, or you pick it, down to scripts and dialects.
+- The page itself comes in 78 languages.
+- Works without internet once a language has loaded.
+- No account, and nothing to install or build.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 18 or newer, and no packages:
+
+```bash
+git clone https://github.com/zhyvr/chrpe.git
+cd chrpe
+node server.js
+```
+
+Then open http://localhost:3000. For another port: `node server.js 8080`.
+
+### On a host for static files
+
+Hosts such as Cloudflare Pages work, too: upload the folder as it is. The host has to send the headers in `_headers`, and
+`index.html` for addresses like `/ckb`. Cloudflare Pages does both by itself.
+
+### Under your own address
+
+Replace `https://chrpe.com` in `index.html`, `sitemap.xml` and `robots.txt`. If you change the code, link the GitHub button to
+yours (in `index.html`): your visitors are entitled to the source under the GPL.
+
+## Languages
+
+All texts are in `languages.json`, under `pages`. Found a mistake in your language? Correct it there and open a pull request:
+the translations have not been proofread by native speakers yet. What is in {braces} gets filled in and has to stay.
+
+To add a language, copy the block of another one and add its address to `index.html` (a line with `hreflang`) and to
+`sitemap.xml`. If it's written from right to left, add it to the list in `js/first.js`, too. The English texts are also in
+`index.html`, so that they show at once.
+
+## How it works
+
+- The recognition is [TinyASR](https://github.com/dkaraush/tinyasr), compiled to WebAssembly. It runs in workers, on up to four
+  processor cores.
+- The models for the languages (30 to 40 MB each) come from [Hugging Face](https://huggingface.co/TelegramMessenger/TinyASR)
+  when a language is first needed, and stay in the browser.
+- The fonts come from Google Fonts. The page talks to no other sites, and neither of the two gets any audio.
+- What you pick is remembered in your browser only.
+
+| | |
+| --- | --- |
+| `index.html`, `css/`, `js/` | the page; `js/main.js` ties it together |
+| `languages.json` | the models, the languages and all texts |
+| `workers/` | recognition, language detection and microphone, off the main thread |
+| `engine/`, `models/` | TinyASR's WebAssembly builds, and the small models that every visit needs |
+| `server.js`, `_headers` | the web server, and the headers it sends |
+
+## License and credits
+
+[GPL-3.0-or-later](LICENSE). Chrpe is made by [zhyvr](https://zhyvr.com). It is a modified version (December 2026) of the web
+demo of [TinyASR](https://github.com/dkaraush/tinyasr) by dkaraush, which the engine, the models and the workers come from.
+
+- The models were trained primarily on [YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (ESPnet,
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)), the Uzbek one together with [kotib.ai](https://kotib.ai/).
+- Speech is found with [Silero VAD](https://github.com/snakers4/silero-vad) ([MIT](models/LICENSE-silero-vad.txt)).
+- The fonts are Geist and Geist Mono (SIL Open Font License).

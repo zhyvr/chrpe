@@ -1,0 +1,177 @@
+// The speech models are on TinyASR's own page on Hugging Face. The long number is one version of that page, so they never
+// change by themselves. The engine and the three small models that every visit needs are part of this site.
+const SPEECH_MODELS = 'https://huggingface.co/TelegramMessenger/TinyASR/resolve/fd84d0d9d53869464859e521b7e783ddae89f056/models';
+const VERSION = '39021c5'; // TinyASR's, in the addresses of its files here: browsers keep them for good
+
+// Models downloaded before. Hugging Face doesn't let browsers keep them by themselves. (Not there over plain HTTP.)
+const store = globalThis.caches?.open('speech-models').catch(() => null);
+store?.then(async cache => {
+  for (const { url } of await cache?.keys() ?? []) if (!url.startsWith(SPEECH_MODELS)) cache.delete(url); // of another version
+});
+const urlOf = model => `${SPEECH_MODELS}/${model.file}.gz`;
+
+// WebAssembly threads need a cross-origin isolated page, which the server's headers make this one.
+const THREADS = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+
+async function get(url) {
+  const res = await fetch(`${url}?v=${VERSION}`);
+  if (res.ok) return res;
+  const plain = res.headers.get('content-type')?.startsWith('text/plain');
+  throw new Error(plain ? await res.text() : `${url}: ${res.status} ${res.statusText}`);
+}
+const getBytes = async url => (await get(url)).arrayBuffer();
+const gunzip = blob => new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+const getModel = async name => gunzip(await (await get(`/models/${name}.gz`)).blob());
+
+/** The relaxed-SIMD build where the browser has it (the same results, faster), else the plain one. */
+async function getEngine(name) {
+  const relaxed = await getBytes(`/engine/${name}-relaxed.wasm`).catch(() => null);
+  return relaxed && WebAssembly.validate(relaxed) ? relaxed : getBytes(`/engine/${name}.wasm`);
+}
+
+/**
+ * The recognizer and the language detector, each in its own worker.
+ * on.events({ paragraph, events, reset }), on.progress(0..1), on.error(message),
+ * on.transcribed({ lang, speed }), or on.transcribed({ cancelled }) after cancel(),
+ * on.model(model, state): 'loaded', 'loading', 'missing' or { got, total } while it downloads
+ */
+export function createEngine(on) {
+  const loads = new Map(); // file -> { done: a promise, stop() }, in progress or done
+  const waiting = new Map(); // file -> { resolve, reject } until the worker has it
+  const loaded = new Set();
+  const predictions = new Map();
+  let recognizer, detector, languages = null, predictionId = 0;
+
+  async function startRecognizer(build) {
+    const [{ wasm, mt }, vad, para] = await Promise.all([
+      build,
+      getModel('silero_vad.onnx'),
+      getModel('tinypar.tpar').catch(() => null), // only splits long text into paragraphs
+    ]);
+    recognizer = new Worker('/workers/recognizer.js');
+    return new Promise((resolve, reject) => {
+      const fail = message => {
+        reject(new Error(message));
+        on.error(message);
+      };
+      const receive = {
+        ready: ({ threads }) => resolve(threads),
+        error: ({ message }) => fail(message),
+        events: on.events,
+        progress: ({ done }) => on.progress(done),
+        transcribed: on.transcribed,
+        loaded({ file, error }) {
+          const model = waiting.get(file);
+          waiting.delete(file);
+          if (error) model.reject(new Error(error));
+          else model.resolve();
+        },
+      };
+      recognizer.onerror = e => fail(e.message || 'the recognition worker failed');
+      recognizer.onmessage = ({ data }) => receive[data.type](data);
+      recognizer.postMessage({ type: 'init', wasm, mt, vad, para, threads: THREADS });
+    });
+  }
+
+  async function startDetector(build) {
+    const [{ wasm, mt }, model] = await Promise.all([build, getModel('tinylid.bin')]);
+    detector = new Worker('/workers/language.js');
+    detector.onerror = e => console.warn('language detection:', e.message);
+    detector.onmessage = ({ data }) => {
+      if (data.type === 'ready') languages = data.langs;
+      else {
+        predictions.get(data.id)(data.probs);
+        predictions.delete(data.id);
+      }
+    };
+    detector.postMessage({ type: 'init', wasm, mt, model, threads: THREADS });
+  }
+
+  async function download(model, signal) {
+    const url = urlOf(model), cache = await store;
+    try {
+      let packed = await (await cache?.match(url))?.blob();
+      if (!packed) {
+        packed = await fetchModel(model, url, signal);
+        cache?.put(url, new Response(packed)).catch(() => {}); // without room for it, it's downloaded again next time
+      }
+      on.model(model, 'loading');
+      const buf = await gunzip(packed);
+      await new Promise((resolve, reject) => {
+        waiting.set(model.file, { resolve, reject });
+        recognizer.postMessage({ type: 'model', file: model.file, buf }, [buf]);
+      });
+      loaded.add(model.file);
+      on.model(model, 'loaded');
+    } catch (err) {
+      loads.delete(model.file); // so it can be tried again
+      if (signal.aborted) throw err;
+      cache?.delete(url);
+      on.model(model, 'missing');
+      throw new Error(`Could not load ${url}: ${err.message}`);
+    }
+  }
+
+  async function fetchModel(model, url, signal) {
+    const res = await fetch(url, { signal, referrerPolicy: 'no-referrer' });
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    const pieces = [], total = model.mb * 1e6;
+    let got = 0;
+    on.model(model, { got, total });
+    for (const reader = res.body.getReader();;) {
+      const { done, value } = await reader.read();
+      if (done) return new Blob(pieces);
+      pieces.push(value);
+      got += value.length;
+      on.model(model, { got: Math.min(got, total), total });
+    }
+  }
+
+  const build = (async () => {
+    const [wasm, mt] = await Promise.all([
+      getEngine('tinyasr'),
+      THREADS > 1 ? getEngine('tinyasr-mt').catch(() => null) : null,
+    ]);
+    return { wasm, mt };
+  })();
+  startDetector(build).catch(err => console.warn('language detection:', err));
+
+  return {
+    /** Resolves to the number of threads once a model can be loaded. */
+    ready: startRecognizer(build),
+    isLoaded: model => loaded.has(model.file),
+    /** Whether a model was downloaded before, so that loading it takes no time. */
+    isKept: async model => Boolean(await (await store)?.match(urlOf(model))),
+    /** Loads a model unless it's there already: from this browser if it was downloaded before, else from Hugging Face. */
+    load(model) {
+      if (!loads.has(model.file)) {
+        const control = new AbortController();
+        loads.set(model.file, { done: download(model, control.signal), stop: () => control.abort() });
+      }
+      return loads.get(model.file).done;
+    },
+    /** Gives up downloads that are still going on. */
+    stopLoading() {
+      for (const [file, { stop }] of loads) if (!loaded.has(file)) stop();
+    },
+
+    start: (paragraph, model, lang) => recognizer.postMessage({ type: 'start', paragraph, file: model.file, lang }),
+    hear: pcm => recognizer.postMessage({ type: 'audio', pcm }),
+    stop: () => recognizer.postMessage({ type: 'stop' }),
+    /** Hears a recording again from the start, in another language. finish: it's over; else it goes on. */
+    replay: (paragraph, model, lang, chunks, finish) => recognizer.postMessage({ type: 'replay', paragraph, file: model.file, lang, chunks, finish }),
+    transcribe: (paragraph, model, lang, pcm) => recognizer.postMessage({ type: 'transcribe', paragraph, file: model.file, lang, pcm }),
+    cancel: () => recognizer.postMessage({ type: 'cancel' }),
+
+    /** The five likeliest languages of some speech, [{ lang, p }], likeliest first; null if they can't be told. */
+    async detect(pcm) {
+      if (!languages) return null;
+      const id = ++predictionId;
+      const probs = await new Promise(resolve => {
+        predictions.set(id, resolve);
+        detector.postMessage({ type: 'predict', id, pcm }, [pcm.buffer]);
+      });
+      return probs && [...probs].map((p, i) => ({ lang: languages[i], p })).sort((a, b) => b.p - a.p).slice(0, 5);
+    },
+  };
+}
