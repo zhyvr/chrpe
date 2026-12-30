@@ -1,3 +1,7 @@
+import { onLanguage } from './page.js';
+
+const whenIdle = window.requestIdleCallback ?? setTimeout; // Safari has only the second
+
 // "Türkçe" is found by "turkce", and Kurdish or Persian also when typed with an Arabic keyboard's letters.
 const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').toLowerCase();
 
@@ -28,14 +32,24 @@ export function languageOption(el, { id, lang, own, here = own, english = '' }) 
 }
 
 /**
- * A button and, under it, a searchable list of options (maybe in groups).
- * onPick(option): one was clicked, or chosen with Enter.
+ * A button and, under it, a searchable list of options.
+ * make(): the options. isPicked(option): whether it's the one picked. onPick(option): one was clicked, or chosen with Enter.
  */
-export function createMenu(root, { onPick }) {
+export function createMenu(root, { make, isPicked, onPick }) {
   const button = root.querySelector('button'), menu = root.querySelector('.menu');
   const search = menu.querySelector('input'), list = menu.querySelector('[role=listbox]');
   const none = menu.querySelector('.none');
-  let options = [], groups = [], active = null;
+  let options = [], madeIn = null, active = null; // madeIn: the language the page was in then
+
+  // There are many: they are made once the page has nothing better to do, or else when the menu is opened.
+  function fill() {
+    const { lang } = document.documentElement;
+    if (madeIn === lang) return;
+    madeIn = lang;
+    options = make();
+    list.replaceChildren(...options);
+  }
+  onLanguage(() => whenIdle(fill));
 
   const shown = () => options.filter(option => !option.hidden);
 
@@ -51,20 +65,21 @@ export function createMenu(root, { onPick }) {
   function filter() {
     const typed = plain(search.value).trim(), words = typed.split(/\s+/);
     for (const option of options) option.hidden = !words.every(word => option.words.includes(word));
-    for (const group of groups) group.hidden = !group.querySelector('[role=option]:not([hidden])');
     none.hidden = shown().length > 0;
     list.scrollTop = 0;
     setActive(shown().find(option => option.name.startsWith(typed)) ?? shown()[0]);
   }
 
   function open() {
+    fill();
+    for (const option of options) option.setAttribute('aria-selected', String(isPicked(option)));
     menu.hidden = false;
     button.setAttribute('aria-expanded', 'true');
     search.value = '';
     const room = window.innerHeight - list.getBoundingClientRect().top - 16; // down to the edge of the window
     list.style.maxHeight = `${Math.max(200, Math.min(420, room))}px`;
     filter();
-    setActive(options.find(option => option.getAttribute('aria-selected') === 'true'));
+    setActive(options.find(isPicked));
     if (!matchMedia('(pointer: coarse)').matches) search.focus({ preventScroll: true }); // a touch keyboard would cover the list
   }
 
@@ -108,19 +123,5 @@ export function createMenu(root, { onPick }) {
     if (relatedTarget && !root.contains(relatedTarget)) close({ refocus: false });
   });
 
-  return {
-    button,
-    close,
-    /** Fills the list: options, and groups with options in them. selected(option): whether it's the one picked. */
-    fill(entries, selected) {
-      list.replaceChildren(...entries);
-      options = [...list.querySelectorAll('[role=option]')];
-      groups = [...list.querySelectorAll('[role=group]')];
-      active = null;
-      this.select(selected);
-    },
-    select(selected) {
-      for (const option of options) option.setAttribute('aria-selected', String(selected(option)));
-    },
-  };
+  return { button, close };
 }

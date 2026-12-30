@@ -60,18 +60,19 @@ function create(make, lang) {
 }
 const newSession = lang => create((l, err, n) => x.tinyasr_session_new(M, l, x.tinyasr_clock(), BEAM, 0, err, n), lang);
 const hear = pcm => JSON.parse(str(withPcm(pcm, p => x.tinyasr_session_push(S, p, pcm.length))));
-const tell = (events, reset = false) => postMessage({ type: 'events', paragraph, events, reset });
+const tell = (events, reset = false) => (events.length || reset) && postMessage({ type: 'events', paragraph, events, reset });
 
 function stop() {
   if (!S) return;
   tell(JSON.parse(str(x.tinyasr_session_finish(S))));
   x.tinyasr_session_free(S);
   S = 0;
+  postMessage({ type: 'stopped', paragraph });
 }
 
 async function transcribe(m) {
   cancelled = false;
-  const t = performance.now(), seconds = m.pcm.length / 16000;
+  const seconds = m.pcm.length / 16000;
   const f = create((l, err, n) => x.tinyasr_file_new(models[m.file], l, BEAM, err, n), m.lang);
   const drain = () => {
     for (let r; (r = x.tinyasr_file_next(f));) {
@@ -89,7 +90,7 @@ async function transcribe(m) {
     if (cancelled) return postMessage({ type: 'transcribed', cancelled });
     x.tinyasr_file_finish(f);
     drain();
-    postMessage({ type: 'transcribed', lang: str(x.tinyasr_file_lang(f)), speed: seconds / ((performance.now() - t) / 1000) });
+    postMessage({ type: 'transcribed', cancelled });
   } finally {
     x.tinyasr_file_free(f);
   }
@@ -100,7 +101,7 @@ const handlers = {
     vad = new Uint8Array(m.vad);
     para = m.para ? new Uint8Array(m.para) : null;
     x = await instantiate(m);
-    postMessage({ type: 'ready', threads: H + 1 });
+    postMessage({ type: 'ready' });
   },
   model(m) {
     try {
@@ -110,21 +111,15 @@ const handlers = {
       postMessage({ type: 'loaded', file: m.file, error: err.message });
     }
   },
-  start(m) {
-    stop();
-    ({ paragraph } = m);
-    M = models[m.file];
-    S = newSession(m.lang);
-  },
-  // Auto-detect changed the language: the old session goes without a word, a new one hears the recording so far.
-  replay(m) {
+  // A recording: what there is of it by now, a second at a time, so that its words don't all come at the end. If it's being heard
+  // already, in another language than auto-detect has found, that session goes without a word.
+  listen(m) {
     if (S) x.tinyasr_session_free(S);
     S = 0;
     ({ paragraph } = m);
     M = models[m.file];
     S = newSession(m.lang);
-    tell(m.chunks.flatMap(hear), true);
-    if (m.finish) stop();
+    for (let at = 0; at === 0 || at < m.chunks.length; at += 25) tell(m.chunks.slice(at, at + 25).flatMap(hear), at === 0);
   },
   audio(m) {
     if (S) tell(hear(m.pcm));
@@ -133,6 +128,7 @@ const handlers = {
   transcribe(m) {
     stop();
     ({ paragraph } = m);
+    tell([], true); // a recording may have words already, from when it went on
     return transcribe(m);
   },
   cancel() {

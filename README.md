@@ -10,8 +10,9 @@ runs on your own device, so no audio ever leaves it.
 **[chrpe.com](https://chrpe.com)**
 
 - The words appear while you speak. Click one to hear it again.
+- Copy the text, or save it as a file.
 - Takes MP3, WAV, M4A, MP4, WebM and any other audio or video that your browser can play.
-- Recognizes the language by itself, or you pick it, down to scripts and dialects.
+- Recognizes the language by itself, or you pick it, down to scripts and dialects, even while you record.
 - The page itself comes in 78 languages.
 - Opens and works without internet once a language has loaded.
 - On a phone it can be added to the home screen, and then opens like an app.
@@ -60,7 +61,7 @@ texts are also in `index.html`, so that they show at once.
 
 | Files | What they are |
 | --- | --- |
-| `index.html`, `css/`, `js/` | the page; `js/main.js` ties it together |
+| `index.html`, `css/`, `js/` | the page; `js/main.js` ties it together. `index.html` lists the files it needs, so that they load at once: add a new one there, too |
 | `manifest.webmanifest`, `icons/` | the name and icon on a phone's home screen |
 | `sw.js` | keeps the page's files for use without internet; a new file in `js/` or `workers/` has to be added to its list |
 | `languages.json` | the models, the languages and all texts |

@@ -9,7 +9,6 @@ export const t = (key, values = {}) => page.texts[key].replace(/\{(\w+)\}/g, (wh
 export const languageName = code => page.names[code] ?? code;
 /** Without the script or dialect: "sr_latn" is "Serbian". */
 export const plainName = code => page.plain[base(code)] ?? languageName(base(code));
-export const modelName = model => [...new Set(model.languages.map(plainName))].join(page.numbers.comma);
 /** The page's own language, as one to recognize: what its visitor probably speaks. */
 export const pageSpeech = () => page.speech;
 
@@ -17,7 +16,6 @@ const digits = text => (page.numbers.digits ? text.replace(/\d/g, digit => page.
 export const number = (n, places = 0) => digits(n.toFixed(places).replace('.', page.numbers.decimal));
 export const percent = p => page.numbers.percent.replace('{n}', number(100 * p));
 export const megabytes = mb => page.numbers.megabytes.replace('{n}', number(mb, 1));
-export const seconds = s => page.numbers.seconds.replace('{n}', number(s, 1));
 export const clock = s => digits(`${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
 
 /** Whatever a script has written on the page, it writes again in here when the language changes. */

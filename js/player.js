@@ -72,6 +72,7 @@ export function createPlayer(root, film, { onTime }) {
 
   return {
     draw,
+    pause: () => media.pause(),
 
     load(next) {
       if (next === audio) return;

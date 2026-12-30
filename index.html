@@ -107,11 +107,26 @@
 <meta name="apple-mobile-web-app-title" content="Chrpe">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
 <link rel="stylesheet" href="/css/style.css">
 <script src="/js/theme.js"></script>
 <script src="/js/install.js"></script>
 <script type="module" src="/js/main.js"></script>
+<!-- What main.js needs, all at once: otherwise the browser finds each file only after the one that asks for it. -->
+<link rel="preload" as="fetch" href="/languages.json" crossorigin>
+<link rel="modulepreload" href="/js/audio.js">
+<link rel="modulepreload" href="/js/display.js">
+<link rel="modulepreload" href="/js/engine.js">
+<link rel="modulepreload" href="/js/language.js">
+<link rel="modulepreload" href="/js/languages.js">
+<link rel="modulepreload" href="/js/memory.js">
+<link rel="modulepreload" href="/js/menu.js">
+<link rel="modulepreload" href="/js/microphone.js">
+<link rel="modulepreload" href="/js/page.js">
+<link rel="modulepreload" href="/js/panels.js">
+<link rel="modulepreload" href="/js/picker.js">
+<link rel="modulepreload" href="/js/player.js">
+<link rel="modulepreload" href="/js/transcript.js">
+<link rel="modulepreload" href="/js/wave.js">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -138,12 +153,15 @@
   <symbol id="i-chevron" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></symbol>
   <symbol id="i-out" viewBox="0 0 16 16"><path d="m5 11 6-6M6 5h5v5"/></symbol>
   <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5C6.3 4 5.5 5.9 5.5 8S6.3 12 8 13.5c1.7-1.5 2.5-3.4 2.5-5.5S9.7 4 8 2.5Z"/></symbol>
-  <symbol id="i-cube" viewBox="0 0 16 16"><path d="m8 2 5.2 3v6L8 14l-5.2-3V5zM2.8 5 8 8l5.2-3M8 8v6"/></symbol>
   <symbol id="i-upload" viewBox="0 0 16 16"><path d="M8 10.5v-8M4.5 6 8 2.5 11.5 6M2.5 10v3.5h11V10"/></symbol>
   <symbol id="i-download" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M2.5 10v3.5h11V10"/></symbol>
   <symbol id="i-add" viewBox="0 0 16 16"><path d="M2.5 2.5h11v11h-11zM8 5v6M5 8h6"/></symbol>
   <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.25"/><path d="m10.2 10.2 3.3 3.3"/></symbol>
   <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><path d="M5.5 5.5v-3h8v8h-3M2.5 5.5h8v8h-8z"/></symbol>
+  <symbol id="i-clear" viewBox="0 0 16 16"><path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.6 9h6.8l.6-9"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 16 16"><path d="M5.5 2.5 2.5 5.5l3 3M2.5 5.5H10a3.75 3.75 0 0 1 0 7.5H5.5"/></symbol>
+  <symbol id="i-again" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.7-4M13.5 1.5v3h-3"/></symbol>
   <symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3v10l7.5-5z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-pause" viewBox="0 0 16 16"><path d="M4 3h3v10H4zM9 3h3v10H9z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.5"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></symbol>
@@ -175,22 +193,17 @@
 </header>
 
 <main>
-  <div class="wrap title">
-    <div>
-      <h1><span class="eyebrow" data-t="count">Speech to text in 75 languages</span> <span data-t="title">No one else is listening</span></h1>
-    </div>
-    <p class="chip"><span class="badge" id="badge">Loading…</span><span>WebAssembly</span><span id="threads">…</span></p>
-  </div>
+  <h1 class="wrap title"><span class="eyebrow" data-t="count">Speech to text in 75 languages</span> <span data-t="title">No one else is listening</span></h1>
 
   <div class="stage">
     <canvas id="wave" aria-hidden="true"></canvas>
     <div class="wrap">
       <div class="rule"></div>
-      <p class="statement"><span data-t="tagline">Speech recognition running in this page (WebAssembly): no audio leaves the device.</span></p>
+      <p class="statement"><span data-t="tagline">Speech recognition running in this page: no audio leaves the device.</span></p>
     </div>
   </div>
 
-  <div class="wrap console">
+  <div class="wrap console" id="recorder">
     <div class="rule" id="line"></div>
 
     <div class="cell toolbar">
@@ -218,46 +231,35 @@
         <svg class="icon"><use href="#i-upload"/></svg><span data-t="file">Transcribe a file…</span>
         <input type="file" id="file" accept="audio/*,video/*" disabled>
       </label>
-      <button class="button line" id="clear" type="button" data-t="clear" disabled>Clear</button>
-      <button class="button line" id="save" type="button" hidden><svg class="icon"><use href="#i-download"/></svg><span data-t="save">Save audio</span></button>
-      <button class="button line" id="install" type="button" hidden><svg class="icon"><use href="#i-add"/></svg><span data-t="install">Add to Home Screen</span></button>
-      <p class="how" id="install-how" role="status" data-t="installHow" hidden>Open the browser’s menu or its Share menu, then choose “Add to Home Screen”.</p>
     </div>
 
     <div class="cell status">
       <p id="status" role="status">Loading…</p>
-      <p class="figures" id="progress"></p>
-    </div>
-
-    <div class="cell player" id="player" dir="ltr" hidden>
-      <button class="button soft square" type="button"><svg class="icon"><use href="#i-play"/></svg></button>
-      <div class="track"><canvas aria-hidden="true"></canvas><input type="range" min="0" step="0.01" value="0" data-label="position"></div>
-      <span class="figures time"></span>
+      <p class="progress"><span id="task" role="status"></span> <span class="figures" id="progress"></span></p>
+      <button class="button soft" id="again" type="button" hidden><svg class="icon"><use href="#i-again"/></svg><span data-t="again">Transcribe again</span></button>
+      <button class="button soft" id="copy" type="button" hidden><svg class="icon"><use href="#i-copy"/></svg><span data-t="copy" aria-live="polite">Copy</span></button>
+      <button class="button line" id="save-text" type="button" hidden><svg class="icon"><use href="#i-download"/></svg><span data-t="saveText">Save text</span></button>
+      <button class="button line" id="clear" type="button" hidden><svg class="icon"><use href="#i-clear"/></svg><span data-t="clear">Clear</span></button>
     </div>
 
     <div class="cell sheet">
       <svg class="arcs" viewBox="0 0 640 320" aria-hidden="true"><path d="M296 320a24 24 0 0 1 48 0M248 320a72 72 0 0 1 144 0M196 320a124 124 0 0 1 248 0M140 320a180 180 0 0 1 360 0M80 320a240 240 0 0 1 480 0M16 320a304 304 0 0 1 608 0"/></svg>
       <div class="transcript" id="transcript" role="region" data-label="transcript" tabindex="0">
-        <p class="hint" data-t="hint">Transcript appears here. Record, or drop an audio or video file on the page.</p>
+        <div class="empty">
+          <p><span data-t="hint">Transcript appears here.</span> <span class="begin" data-t="begin">Record, or drop an audio or video file on the page.</span></p>
+          <button class="button line" id="install" type="button" hidden><svg class="icon"><use href="#i-add"/></svg><span data-t="install">Add to Home Screen</span></button>
+          <p class="how" id="install-how" role="status" data-t="installHow" hidden>Open the browser’s menu or its Share menu, then choose “Add to Home Screen”.</p>
+        </div>
       </div>
     </div>
 
-    <div class="side">
-      <div class="cell film" id="film" hidden><video playsinline></video></div>
+    <div class="cell film" id="film" hidden><video playsinline></video></div>
 
-      <section class="cell facts" aria-labelledby="language-heading">
-        <h2 class="label" id="language-heading"><span class="tile"><svg class="icon"><use href="#i-globe"/></svg></span><span data-t="language">Language</span></h2>
-        <p class="aside" id="heard"></p>
-        <p class="fact"><bdi id="language-name">Auto-detect language</bdi></p>
-        <p class="note" id="language-note">Detected from the first second of speech</p>
-        <ol class="odds" id="odds" hidden></ol>
-      </section>
-
-      <section class="cell facts" aria-labelledby="model-heading">
-        <h2 class="label" id="model-heading"><span class="tile"><svg class="icon"><use href="#i-cube"/></svg></span><span data-t="model">Model</span></h2>
-        <p class="aside" id="model-note"></p>
-        <p class="fact" id="model-name"></p>
-      </section>
+    <div class="cell player" id="player" dir="ltr" hidden>
+      <button class="button soft square" type="button"><svg class="icon"><use href="#i-play"/></svg></button>
+      <div class="track"><canvas aria-hidden="true"></canvas><input type="range" min="0" step="0.01" value="0" data-label="position"></div>
+      <span class="figures time"></span>
+      <button class="button line" id="save" type="button"><svg class="icon"><use href="#i-download"/></svg><span data-t="save">Save audio</span></button>
     </div>
   </div>
 
@@ -281,5 +283,8 @@
 </main>
 
 <div class="drop" id="drop" hidden><p data-t="drop">Drop to transcribe</p></div>
+
+<!-- Down here the page doesn't wait for it: until it's there, the text shows in the device's own font. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
 </body>
 </html>

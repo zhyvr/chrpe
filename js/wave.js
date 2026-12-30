@@ -26,7 +26,7 @@ export function createWave(canvas) {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const levels = new Float32Array(SECONDS * RATE + 2);
   let head = 0, part = 0, target = 0, rise = 0, level = 0, heardAt = -Infinity; // part: how far the next level is along
-  let width = 0, height = 0, scale = 1, blue, red, time = 0, before = 0, frame = 0, visible = true;
+  let width = 0, height = 0, scale = 1, blue, red, time = 0, before = 0, frame = 0, visible = true, paused = false;
   let image = null, pixels, columns, rows; // the buffer, and its size (asking `image` for it is slow)
 
   /** A rectangle, with soft edges where it covers only part of a pixel. All in pixels of the canvas. */
@@ -89,7 +89,7 @@ export function createWave(canvas) {
 
   function run() {
     cancelAnimationFrame(frame);
-    if (visible && !still.matches) frame = requestAnimationFrame(tick);
+    if (visible && !paused && !still.matches) frame = requestAnimationFrame(tick);
   }
 
   function resize() {
@@ -122,6 +122,11 @@ export function createWave(canvas) {
 
   return {
     recolor,
+    /** Stands still for as long as the processor is needed elsewhere: its movement slows a transcription down by a tenth. */
+    pause(yes) {
+      paused = yes;
+      run();
+    },
     /** Sound right now, 0..1; call it again within 200 ms or it dies down. */
     push(loudness) {
       target = loudness;

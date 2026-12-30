@@ -38,15 +38,16 @@ async function getEngine(name) {
 /**
  * The recognizer and the language detector, each in its own worker.
  * on.events({ paragraph, events, reset }), on.progress(0..1), on.error(message),
- * on.transcribed({ lang, speed }), or on.transcribed({ cancelled }) after cancel(),
- * on.model(model, state): 'loaded', 'loading', 'missing' or { got, total } while it downloads
+ * on.stopped(paragraph) after the last events of a recording,
+ * on.transcribed({ cancelled }), after cancel() with cancelled: true,
+ * on.download({ got, total }) while a model downloads, and on.download(null) once that is over
  */
 export function createEngine(on) {
   const loads = new Map(); // file -> { done: a promise, stop() }, in progress or done
   const waiting = new Map(); // file -> { resolve, reject } until the worker has it
   const loaded = new Set();
   const predictions = new Map();
-  let recognizer, detector, languages = null, predictionId = 0;
+  let recognizer, detector, predictionId = 0;
 
   async function startRecognizer(build) {
     const [{ wasm, mt }, vad, para] = await Promise.all([
@@ -61,11 +62,12 @@ export function createEngine(on) {
         on.error(message);
       };
       const receive = {
-        ready: ({ threads }) => resolve(threads),
+        ready: () => resolve(),
         error: ({ message }) => fail(message),
         events: on.events,
         progress: ({ done }) => on.progress(done),
         transcribed: on.transcribed,
+        stopped: ({ paragraph }) => on.stopped(paragraph),
         loaded({ file, error }) {
           const model = waiting.get(file);
           waiting.delete(file);
@@ -82,15 +84,24 @@ export function createEngine(on) {
   async function startDetector(build) {
     const [{ wasm, mt }, model] = await Promise.all([build, getModel('tinylid.bin')]);
     detector = new Worker('/workers/language.js');
-    detector.onerror = e => console.warn('language detection:', e.message);
-    detector.onmessage = ({ data }) => {
-      if (data.type === 'ready') languages = data.langs;
-      else {
-        predictions.get(data.id)(data.probs);
-        predictions.delete(data.id);
-      }
-    };
-    detector.postMessage({ type: 'init', wasm, mt, model, threads: THREADS });
+    return new Promise(resolve => {
+      const fail = message => { // then it goes on without: nothing may wait for an answer
+        console.warn('language detection:', message);
+        resolve(null);
+        for (const done of predictions.values()) done(null);
+        predictions.clear();
+      };
+      detector.onerror = e => fail(e.message);
+      detector.onmessage = ({ data }) => {
+        if (data.type === 'ready') resolve(data.langs);
+        else if (data.type === 'failed') fail(data.message);
+        else {
+          predictions.get(data.id)?.(data.probs);
+          predictions.delete(data.id);
+        }
+      };
+      detector.postMessage({ type: 'init', wasm, mt, model, threads: THREADS });
+    });
   }
 
   async function download(model, signal) {
@@ -101,19 +112,17 @@ export function createEngine(on) {
         packed = await fetchModel(model, url, signal);
         cache?.put(url, new Response(packed)).catch(() => {}); // without room for it, it's downloaded again next time
       }
-      on.model(model, 'loading');
-      const buf = await gunzip(packed);
+      const [buf] = await Promise.all([gunzip(packed), ready]);
       await new Promise((resolve, reject) => {
         waiting.set(model.file, { resolve, reject });
         recognizer.postMessage({ type: 'model', file: model.file, buf }, [buf]);
       });
       loaded.add(model.file);
-      on.model(model, 'loaded');
     } catch (err) {
       loads.delete(model.file); // so it can be tried again
       if (signal.aborted) throw err;
       cache?.delete(url);
-      on.model(model, 'missing');
+      on.download(null);
       throw new Error(`Could not load ${url}: ${err.message}`);
     }
   }
@@ -123,14 +132,16 @@ export function createEngine(on) {
     if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
     const pieces = [], total = model.mb * 1e6;
     let got = 0;
-    on.model(model, { got, total });
+    on.download({ got, total });
     for (const reader = res.body.getReader();;) {
       const { done, value } = await reader.read();
-      if (done) return new Blob(pieces);
+      if (done) break;
       pieces.push(value);
       got += value.length;
-      on.model(model, { got: Math.min(got, total), total });
+      on.download({ got: Math.min(got, total), total });
     }
+    on.download(null);
+    return new Blob(pieces);
   }
 
   const build = (async () => {
@@ -140,14 +151,15 @@ export function createEngine(on) {
     ]);
     return { wasm, mt };
   })();
-  startDetector(build).catch(err => console.warn('language detection:', err));
+  const ready = startRecognizer(build);
+  const languages = startDetector(build).catch(err => console.warn('language detection:', err)); // those it tells apart, in its order
 
   return {
-    /** Resolves to the number of threads once a model can be loaded. */
-    ready: startRecognizer(build),
+    /** Resolves once the recognizer runs. What is asked for earlier waits for it. */
+    ready,
     isLoaded: model => loaded.has(model.file),
     /** Whether a model was downloaded before, so that loading it takes no time. */
-    isKept: async model => Boolean(await (await store)?.match(urlOf(model))),
+    isKept: async model => loaded.has(model.file) || Boolean(await (await store)?.match(urlOf(model))),
     /** Loads a model unless it's there already: from this browser if it was downloaded before, else from Hugging Face. */
     load(model) {
       if (!loads.has(model.file)) {
@@ -156,28 +168,28 @@ export function createEngine(on) {
       }
       return loads.get(model.file).done;
     },
-    /** Gives up downloads that are still going on. */
-    stopLoading() {
-      for (const [file, { stop }] of loads) if (!loaded.has(file)) stop();
+    /** Gives up downloads that are still going on, except for that of `wanted`. */
+    stopLoading(wanted) {
+      for (const [file, { stop }] of loads) if (!loaded.has(file) && file !== wanted?.file) stop();
     },
 
-    start: (paragraph, model, lang) => recognizer.postMessage({ type: 'start', paragraph, file: model.file, lang }),
+    /** Hears a recording from its start: what there is of it by now, and then what hear() brings, until stop(). */
+    listen: (paragraph, model, lang, chunks) => recognizer.postMessage({ type: 'listen', paragraph, file: model.file, lang, chunks }),
     hear: pcm => recognizer.postMessage({ type: 'audio', pcm }),
-    stop: () => recognizer.postMessage({ type: 'stop' }),
-    /** Hears a recording again from the start, in another language. finish: it's over; else it goes on. */
-    replay: (paragraph, model, lang, chunks, finish) => recognizer.postMessage({ type: 'replay', paragraph, file: model.file, lang, chunks, finish }),
+    stop: () => recognizer?.postMessage({ type: 'stop' }),
     transcribe: (paragraph, model, lang, pcm) => recognizer.postMessage({ type: 'transcribe', paragraph, file: model.file, lang, pcm }),
     cancel: () => recognizer.postMessage({ type: 'cancel' }),
 
     /** The five likeliest languages of some speech, [{ lang, p }], likeliest first; null if they can't be told. */
     async detect(pcm) {
-      if (!languages) return null;
+      const langs = await languages;
+      if (!langs) return null;
       const id = ++predictionId;
       const probs = await new Promise(resolve => {
         predictions.set(id, resolve);
         detector.postMessage({ type: 'predict', id, pcm }, [pcm.buffer]);
       });
-      return probs && [...probs].map((p, i) => ({ lang: languages[i], p })).sort((a, b) => b.p - a.p).slice(0, 5);
+      return probs && [...probs].map((p, i) => ({ lang: langs[i], p })).sort((a, b) => b.p - a.p).slice(0, 5);
     },
   };
 }
